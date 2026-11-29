@@ -20,6 +20,14 @@ spring:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:8080/realms/auth-realm}
           jwk-set-uri: ${JWK_SET_URI:http://keycloak:8080/realms/auth-realm/openid-connect/certs}
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        "[spring.json.add.type.headers]": false
+
   cloud:
     openfeign:
       circuitbreaker:
@@ -33,6 +41,9 @@ spring:
 app:
   external-api:
     random-url: ${RANDOM_API_URL:https://www.random.org}
+  kafka:
+    topics:
+      payment-events: payment-events
 
 resilience4j:
   circuitbreaker:
