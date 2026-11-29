@@ -6,6 +6,8 @@ import com.project.payment_service.dto.response.PaymentResponse;
 import com.project.payment_service.dto.response.TotalResponse;
 import com.project.payment_service.entity.Payment;
 import com.project.payment_service.entity.enums.PaymentStatus;
+import com.project.payment_service.kafka.PaymentEventProducer;
+import com.project.payment_service.kafka.event.PaymentEvent;
 import com.project.payment_service.repository.PaymentRepository;
 import com.project.payment_service.service.PaymentService;
 import com.project.payment_service.service.mapper.PaymentMapper;
@@ -28,6 +30,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentMapper paymentMapper;
     private final RandomNumberClient randomNumberClient;
+    private final PaymentEventProducer paymentEventProducer;
 
     @Override
     public PaymentResponse createPayment(PaymentCreateRequest request) {
@@ -37,6 +40,11 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setStatus(resolveStatus());
 
         var savedPayment = paymentRepository.save(payment);
+
+        paymentEventProducer.send(new PaymentEvent("PAYMENT_CREATION",
+                savedPayment.getId(), savedPayment.getOrderId(),
+                savedPayment.getUserId(), savedPayment.getStatus(),
+                savedPayment.getPaymentAmount(), savedPayment.getTimestamp()));
 
         return paymentMapper.toDto(savedPayment);
     }
