@@ -41,7 +41,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         var savedPayment = paymentRepository.save(payment);
 
-        paymentEventProducer.send(new PaymentEvent("PAYMENT_CREATION",
+        paymentEventProducer.send(new PaymentEvent("CREATE_PAYMENT",
                 savedPayment.getId(), savedPayment.getOrderId(),
                 savedPayment.getUserId(), savedPayment.getStatus(),
                 savedPayment.getPaymentAmount(), savedPayment.getTimestamp()));
