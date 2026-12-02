@@ -12,6 +12,7 @@ import java.util.UUID;
 
 public interface PaymentService {
     PaymentResponse createPayment(PaymentCreateRequest request);
+    void updatePaymentStatusAsync(UUID paymentId);
     Page<PaymentResponse> searchPayments(UUID userId, UUID orderId, PaymentStatus status, Pageable pageable);
     TotalResponse getPaymentsTotalSumForUser(UUID userId, Instant from, Instant to);
     TotalResponse getPaymentsTotalSumForAll(Instant from, Instant to);

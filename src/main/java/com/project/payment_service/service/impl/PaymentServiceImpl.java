@@ -16,7 +16,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -24,6 +26,7 @@ import java.util.UUID;
 
 @Slf4j
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
@@ -32,21 +35,32 @@ public class PaymentServiceImpl implements PaymentService {
     private final RandomNumberClient randomNumberClient;
     private final PaymentEventProducer paymentEventProducer;
 
+
     @Override
+    @Transactional
     public PaymentResponse createPayment(PaymentCreateRequest request) {
 
         var payment = paymentMapper.toEntity(request);
 
-        payment.setStatus(resolveStatus());
+        payment.setStatus(PaymentStatus.PENDING);
 
         var savedPayment = paymentRepository.save(payment);
 
-        paymentEventProducer.send(new PaymentEvent("CREATE_PAYMENT",
-                savedPayment.getId(), savedPayment.getOrderId(),
-                savedPayment.getUserId(), savedPayment.getStatus(),
-                savedPayment.getPaymentAmount(), savedPayment.getTimestamp()));
-
         return paymentMapper.toDto(savedPayment);
+    }
+
+    @Async
+    @Transactional
+    public void updatePaymentStatusAsync(UUID paymentId) {
+        var payment = paymentRepository.findById(paymentId).orElseThrow(
+                () -> new NullPointerException("Entity not found with id: " + paymentId));
+
+        payment.setStatus(resolveStatus());
+
+        paymentEventProducer.send(new PaymentEvent(
+                "CREATE_PAYMENT", payment.getId(), payment.getOrderId(),
+                payment.getUserId(), payment.getStatus(),
+                payment.getPaymentAmount(), payment.getTimestamp()));
     }
 
     @Override

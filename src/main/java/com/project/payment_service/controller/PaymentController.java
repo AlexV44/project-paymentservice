@@ -12,7 +12,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,12 +32,17 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping
+    @PreAuthorize("hasRole('admin') or @securityService.isOwner(#request.userId, authentication)")
     public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody PaymentCreateRequest request) {
         PaymentResponse response = paymentService.createPayment(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+
+        paymentService.updatePaymentStatusAsync(response.id());
+
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('admin') or @securityService.isOwner(#userId, authentication)")
     public ResponseEntity<Page<PaymentResponse>> searchPayments(
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) UUID orderId,
@@ -46,9 +53,10 @@ public class PaymentController {
         return ResponseEntity.ok(page);
     }
 
-    @GetMapping("/total/me")
+    @GetMapping("/users/{userId}/summary")
+    @PreAuthorize("hasRole('admin') or @securityService.isOwner(#userId, authentication)")
     public ResponseEntity<TotalResponse> getPaymentsTotalSumForUser(
-            @RequestParam UUID userId,
+            @PathVariable("userId") UUID userId,
             @RequestParam Instant from,
             @RequestParam Instant to
     ) {
@@ -56,7 +64,8 @@ public class PaymentController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/total")
+    @GetMapping("/summary")
+    @PreAuthorize("hasRole('admin')")
     public ResponseEntity<TotalResponse> getPaymentsTotalSumForAll(
             @RequestParam Instant from,
             @RequestParam Instant to
