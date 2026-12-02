@@ -18,7 +18,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -26,7 +25,6 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
@@ -37,7 +35,6 @@ public class PaymentServiceImpl implements PaymentService {
 
 
     @Override
-    @Transactional
     public PaymentResponse createPayment(PaymentCreateRequest request) {
 
         var payment = paymentMapper.toEntity(request);
@@ -50,17 +47,25 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Async
-    @Transactional
     public void updatePaymentStatusAsync(UUID paymentId) {
-        var payment = paymentRepository.findById(paymentId).orElseThrow(
-                () -> new NullPointerException("Entity not found with id: " + paymentId));
+        var payment = paymentRepository.findById(paymentId).orElse(null);
+        if (payment == null) {
+            log.error("Payment {} not found, status was not updated", paymentId);
+            return;
+        }
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            log.info("Payment {} already processed with status {}", paymentId, payment.getStatus());
+            return;
+        }
 
         payment.setStatus(resolveStatus());
 
+        var saved = paymentRepository.save(payment);
+
         paymentEventProducer.send(new PaymentEvent(
-                "CREATE_PAYMENT", payment.getId(), payment.getOrderId(),
-                payment.getUserId(), payment.getStatus(),
-                payment.getPaymentAmount(), payment.getTimestamp()));
+                "CREATE_PAYMENT", saved.getId(), saved.getOrderId(),
+                saved.getUserId(), saved.getStatus(),
+                saved.getPaymentAmount(), saved.getTimestamp()));
     }
 
     @Override

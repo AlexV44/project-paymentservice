@@ -7,6 +7,7 @@ import com.project.payment_service.dto.response.TotalResponse;
 import com.project.payment_service.entity.Payment;
 import com.project.payment_service.entity.enums.PaymentStatus;
 import com.project.payment_service.kafka.PaymentEventProducer;
+import com.project.payment_service.kafka.event.PaymentEvent;
 import com.project.payment_service.repository.PaymentRepository;
 import com.project.payment_service.service.impl.PaymentServiceImpl;
 import com.project.payment_service.service.mapper.PaymentMapper;
@@ -25,11 +26,14 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,68 +61,115 @@ class PaymentServiceImplTest {
                 .build();
     }
 
+    private Payment pending() {
+        Payment payment = entity();
+        payment.setStatus(PaymentStatus.PENDING);
+        return payment;
+    }
+
     private PaymentResponse response(PaymentStatus status) {
         return new PaymentResponse(UUID.randomUUID(), orderId, userId, status,
                 Instant.now(), new BigDecimal("25.00"));
     }
 
     @Test
-    void createPayment_evenNumber_savesWithSuccessAndSendsEvent() {
+    void createPayment_savesPending_andDoesNotCallExternalApi() {
         when(paymentMapper.toEntity(any())).thenReturn(entity());
-        when(randomNumberClient.getRandomNumber()).thenReturn("42\n");
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentMapper.toDto(any(Payment.class))).thenReturn(response(PaymentStatus.SUCCESS));
+        when(paymentMapper.toDto(any(Payment.class))).thenReturn(response(PaymentStatus.PENDING));
 
         PaymentResponse result = paymentService.createPayment(request());
 
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
         verify(paymentRepository).save(captor.capture());
-        assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.PENDING);
         assertThat(captor.getValue().getTimestamp()).isNotNull();
-        assertThat(result.status()).isEqualTo(PaymentStatus.SUCCESS);
-        verify(paymentEventProducer).send(any());
+        assertThat(result.status()).isEqualTo(PaymentStatus.PENDING);
+        verifyNoInteractions(randomNumberClient, paymentEventProducer);
     }
 
     @Test
-    void createPayment_oddNumber_savesWithFailed() {
-        when(paymentMapper.toEntity(any())).thenReturn(entity());
+    void updatePaymentStatusAsync_evenNumber_savesSuccessAndSendsEvent() {
+        Payment payment = pending();
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
+        when(randomNumberClient.getRandomNumber()).thenReturn("42\n");
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        paymentService.updatePaymentStatusAsync(payment.getId());
+
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(paymentRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+
+        ArgumentCaptor<PaymentEvent> event = ArgumentCaptor.forClass(PaymentEvent.class);
+        verify(paymentEventProducer).send(event.capture());
+        assertThat(event.getValue().status()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(event.getValue().orderId()).isEqualTo(orderId);
+    }
+
+    @Test
+    void updatePaymentStatusAsync_oddNumber_savesFailed() {
+        Payment payment = pending();
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
         when(randomNumberClient.getRandomNumber()).thenReturn("7");
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentMapper.toDto(any(Payment.class))).thenReturn(response(PaymentStatus.FAILED));
 
-        paymentService.createPayment(request());
+        paymentService.updatePaymentStatusAsync(payment.getId());
 
-        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(paymentRepository).save(captor.capture());
-        assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.FAILED);
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(paymentRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.FAILED);
     }
 
     @Test
-    void createPayment_externalApiError_savesWithFailed() {
-        when(paymentMapper.toEntity(any())).thenReturn(entity());
+    void updatePaymentStatusAsync_externalApiError_savesFailed() {
+        Payment payment = pending();
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
         when(randomNumberClient.getRandomNumber()).thenThrow(FeignException.class);
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentMapper.toDto(any(Payment.class))).thenReturn(response(PaymentStatus.FAILED));
 
-        paymentService.createPayment(request());
+        paymentService.updatePaymentStatusAsync(payment.getId());
 
-        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(paymentRepository).save(captor.capture());
-        assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.FAILED);
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(paymentRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.FAILED);
     }
 
     @Test
-    void createPayment_nonNumericResponse_savesWithFailed() {
-        when(paymentMapper.toEntity(any())).thenReturn(entity());
+    void updatePaymentStatusAsync_nonNumericResponse_savesFailed() {
+        Payment payment = pending();
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
         when(randomNumberClient.getRandomNumber()).thenReturn("quota exceeded");
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentMapper.toDto(any(Payment.class))).thenReturn(response(PaymentStatus.FAILED));
 
-        paymentService.createPayment(request());
+        paymentService.updatePaymentStatusAsync(payment.getId());
 
-        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(paymentRepository).save(captor.capture());
-        assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.FAILED);
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(paymentRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.FAILED);
+    }
+
+    @Test
+    void updatePaymentStatusAsync_paymentNotFound_doesNothing() {
+        UUID id = UUID.randomUUID();
+        when(paymentRepository.findById(id)).thenReturn(Optional.empty());
+
+        paymentService.updatePaymentStatusAsync(id);
+
+        verify(paymentRepository, never()).save(any());
+        verifyNoInteractions(randomNumberClient, paymentEventProducer);
+    }
+
+    @Test
+    void updatePaymentStatusAsync_alreadyProcessed_doesNothing() {
+        Payment payment = pending();
+        payment.setStatus(PaymentStatus.SUCCESS);
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
+
+        paymentService.updatePaymentStatusAsync(payment.getId());
+
+        verify(paymentRepository, never()).save(any());
+        verifyNoInteractions(randomNumberClient, paymentEventProducer);
     }
 
     @Test
