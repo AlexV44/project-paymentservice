@@ -10,8 +10,6 @@ public record PaymentCreateRequest(
         @NotNull
         UUID orderId,
         @NotNull
-        UUID userId,
-        @NotNull
         @Positive
         BigDecimal paymentAmount
 ) {}

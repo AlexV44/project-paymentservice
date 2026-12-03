@@ -13,6 +13,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @RestController
@@ -32,9 +34,14 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping
-    @PreAuthorize("hasRole('admin') or @securityService.isOwner(#request.userId, authentication)")
-    public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody PaymentCreateRequest request) {
-        PaymentResponse response = paymentService.createPayment(request);
+    @PreAuthorize("hasAnyRole('user', 'admin')")
+    public ResponseEntity<PaymentResponse> createPayment(
+            @Valid @RequestBody PaymentCreateRequest request,
+            Authentication authentication) {
+
+        UUID userId = UUID.fromString(authentication.getName());
+
+        PaymentResponse response = paymentService.createPayment(request, userId);
 
         paymentService.updatePaymentStatusAsync(response.id());
 
@@ -42,14 +49,20 @@ public class PaymentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('admin') or @securityService.isOwner(#userId, authentication)")
+    @PreAuthorize("hasAnyRole('user, admin')")
     public ResponseEntity<Page<PaymentResponse>> searchPayments(
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) UUID orderId,
             @RequestParam(required = false) PaymentStatus status,
-            @PageableDefault(size = 15, sort = "timestamp") Pageable pageable
+            @PageableDefault(size = 15, sort = "timestamp") Pageable pageable,
+            Authentication authentication
     ) {
-        Page<PaymentResponse> page = paymentService.searchPayments(userId, orderId, status, pageable);
+        UUID jwtUserId = authentication.getAuthorities()
+                .stream()
+                .anyMatch(a ->
+                        Objects.equals(a.getAuthority(), "ROLE_admin"))
+                ? userId : UUID.fromString(authentication.getName());
+        Page<PaymentResponse> page = paymentService.searchPayments(jwtUserId, orderId, status, pageable);
         return ResponseEntity.ok(page);
     }
 

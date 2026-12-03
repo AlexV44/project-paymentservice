@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 public interface PaymentService {
-    PaymentResponse createPayment(PaymentCreateRequest request);
+    PaymentResponse createPayment(PaymentCreateRequest request, UUID userId);
     void updatePaymentStatusAsync(UUID paymentId);
     Page<PaymentResponse> searchPayments(UUID userId, UUID orderId, PaymentStatus status, Pageable pageable);
     TotalResponse getPaymentsTotalSumForUser(UUID userId, Instant from, Instant to);

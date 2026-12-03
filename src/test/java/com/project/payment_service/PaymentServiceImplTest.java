@@ -50,19 +50,19 @@ class PaymentServiceImplTest {
     private final UUID orderId = UUID.randomUUID();
 
     private PaymentCreateRequest request() {
-        return new PaymentCreateRequest(orderId, userId, new BigDecimal("25.00"));
+        return new PaymentCreateRequest(orderId, new BigDecimal("25.00"));
     }
 
     private Payment entity() {
         return Payment.builder()
                 .orderId(orderId)
-                .userId(userId)
                 .paymentAmount(new BigDecimal("25.00"))
                 .build();
     }
 
     private Payment pending() {
         Payment payment = entity();
+        payment.setUserId(userId);
         payment.setStatus(PaymentStatus.PENDING);
         return payment;
     }
@@ -78,10 +78,11 @@ class PaymentServiceImplTest {
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentMapper.toDto(any(Payment.class))).thenReturn(response(PaymentStatus.PENDING));
 
-        PaymentResponse result = paymentService.createPayment(request());
+        PaymentResponse result = paymentService.createPayment(request(), userId);
 
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
         verify(paymentRepository).save(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(userId);
         assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.PENDING);
         assertThat(captor.getValue().getTimestamp()).isNotNull();
         assertThat(result.status()).isEqualTo(PaymentStatus.PENDING);

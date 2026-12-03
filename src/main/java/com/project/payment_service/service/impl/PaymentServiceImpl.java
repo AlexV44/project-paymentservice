@@ -33,11 +33,12 @@ public class PaymentServiceImpl implements PaymentService {
     private final RandomNumberClient randomNumberClient;
     private final PaymentEventProducer paymentEventProducer;
 
-
     @Override
-    public PaymentResponse createPayment(PaymentCreateRequest request) {
+    public PaymentResponse createPayment(PaymentCreateRequest request, UUID userId) {
 
         var payment = paymentMapper.toEntity(request);
+
+        payment.setUserId(userId);
 
         payment.setStatus(PaymentStatus.PENDING);
 
