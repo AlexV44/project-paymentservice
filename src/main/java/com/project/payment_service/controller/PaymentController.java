@@ -49,7 +49,7 @@ public class PaymentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('user, admin')")
+    @PreAuthorize("hasAnyRole('user', 'admin')")
     public ResponseEntity<Page<PaymentResponse>> searchPayments(
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) UUID orderId,
