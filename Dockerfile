@@ -9,7 +9,7 @@ RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
 
 COPY src ./src
 
-RUN ./mvnw clean package DskipTests -B
+RUN ./mvnw clean package -DskipTests -B
 
 #extractor stage
 FROM eclipse-temurin:21-jre-alpine AS extractor
@@ -17,13 +17,13 @@ WORKDIR /app
 
 COPY --from=builder /app/target/*.jar app.jar
 
-RUN java -Djarmode=tools jar app.jar extract --layers --destination extracted
+RUN java -Djarmode=tools -jar app.jar extract --layers --destination extracted
 
 #prod stage
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-ENV JAVA_OPTS = "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
