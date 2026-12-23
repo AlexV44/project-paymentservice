@@ -27,6 +27,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/api/v1/payments/summary").hasRole("admin")
                         .requestMatchers("/api/v1/payments/**").hasAnyRole("user", "admin")
                         .anyRequest().authenticated())

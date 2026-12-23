@@ -1,5 +1,5 @@
 databaseChangeLog:
-  - changeset:
+  - changeSet:
       id: 001-create-payments
       author: alexv44
       changes:
@@ -14,7 +14,7 @@ databaseChangeLog:
                     properties: {
                       order_id: { bsonType: "binData" },
                       user_id: { bsonType: "binData" },
-                      status: { enum: ["SUCCESS", "FAILED, PENDING"] },
+                      status: { enum: ["SUCCESS", "FAILED", "PENDING"] },
                       timestamp: { bsonType: "date" },
                       payment_amount: { bsonType: "decimal" }
                     }

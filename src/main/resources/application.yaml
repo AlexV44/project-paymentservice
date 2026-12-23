@@ -14,7 +14,7 @@ spring:
       auto-index-creation: false
 
   security:
-    oauth:
+    oauth2:
       resourceserver:
         jwt:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:8080/realms/auth-realm}
